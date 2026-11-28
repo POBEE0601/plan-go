@@ -1,5 +1,5 @@
-// 2026-11-28 방문 시각이 없으면 시간 칸은 닫아 둔다
-// 2026-11-06 넓은 화면은 미배정을 일정 아래에 둔다. 시간은 목록에서 고친다
+// 2026-11-28 일정 목록에서 방문 시간 칸을 뺀다
+// 2026-11-06 넓은 화면은 미배정을 일정 아래에 둔다
 // 2026-10-21 PC 일정 목록은 오른쪽 경계를 끌어 너비를 조절한다
 // 2026-10-21 같은 장소가 하루에 두 번이면 누른 순서의 배정을 고른다
 // 2026-09-28 모바일 여행 홈: 시트를 내리면 카드, 올리면 시간순 목록
@@ -103,15 +103,6 @@ interface PlacePoolBoardProps {
 
 // 2026-09-15 일차 헤더에서 차량 합산 시간 제거 (Directions 호출 절약)
 
-const clockTime = (value: string): string => {
-  const match = value.trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-  if (!match) return '';
-  const hour = Number(match[1]);
-  const minute = Number(match[2]);
-  if (hour > 23 || minute > 59) return '';
-  return `${String(hour).padStart(2, '0')}:${match[2]}`;
-};
-
 // 2026-09-22 첫 줄: 번호·장소명·현위치 길찾기·메모 미리보기
 function CompactAssignmentRow({
   assignment,
@@ -128,34 +119,12 @@ function CompactAssignmentRow({
   selected: boolean;
   onFocus: () => void;
 }) {
-  const updateAssignmentTime = useTravelStore((s) => s.updateAssignmentTime);
-  const timeRef = useRef<HTMLInputElement>(null);
-  const storedTime = clockTime(assignment.time ?? '');
-  const committedRef = useRef(storedTime);
-  const [time, setTime] = useState(storedTime);
-  const [timeOpen, setTimeOpen] = useState(false);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({
       id: assignment.id,
       data: { type: 'assignment', assignment, place },
       disabled: !canWrite,
     });
-
-  useEffect(() => {
-    const next = clockTime(assignment.time ?? '');
-    committedRef.current = next;
-    setTime(next);
-    if (next) setTimeOpen(false);
-  }, [assignment.time]);
-
-  const commitTime = (raw: string) => {
-    const next = clockTime(raw);
-    setTime(next);
-    setTimeOpen(false);
-    if (committedRef.current === next) return;
-    committedRef.current = next;
-    void updateAssignmentTime(assignment.id, next);
-  };
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -207,57 +176,6 @@ function CompactAssignmentRow({
             </span>
           </button>
           <AssignmentPeekActions place={place} memo={assignment.memo} />
-        </div>
-        <div className="mt-0.5 flex min-w-0 items-center gap-1 pl-7">
-          {canWrite ? (
-            <>
-              <input
-                ref={timeRef}
-                data-tour="place-time"
-                type="time"
-                step={60}
-                value={clockTime(time)}
-                onChange={(event) => commitTime(event.target.value)}
-                onBlur={(event) => commitTime(event.currentTarget.value)}
-                aria-label={`${place.name} 방문 시간`}
-                className={
-                  clockTime(time) || timeOpen
-                    ? 'h-10 w-[7.75rem] shrink-0 rounded-md border border-slate-200 bg-white px-2 text-base text-slate-800'
-                    : 'sr-only'
-                }
-              />
-              {!clockTime(time) && !timeOpen && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const field = timeRef.current;
-                    if (!field) return;
-                    const openField = () => {
-                      setTimeOpen(true);
-                      field.focus();
-                    };
-                    if (typeof field.showPicker === 'function') {
-                      try {
-                        void Promise.resolve(
-                          field.showPicker() as unknown as Promise<void> | void,
-                        ).catch(openField);
-                        return;
-                      } catch {
-                        // 클릭 밖에서 막히면 칸을 연다
-                      }
-                    }
-                    openField();
-                  }}
-                  className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-400"
-                  aria-label={`${place.name} 방문 시간 열기`}
-                >
-                  시간
-                </button>
-              )}
-            </>
-          ) : storedTime ? (
-            <span className="truncate text-[11px] text-slate-500">{storedTime}</span>
-          ) : null}
         </div>
         <div className="min-w-0 pl-7">
           <PlaceMetaEditor place={place} canWrite={canWrite} />
