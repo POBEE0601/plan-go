@@ -58,6 +58,13 @@
   }
 }
 
+/* 2026-11-28 시간 칸의 시·분이 빈칸처럼 지워지지 않게 */
+input[type='time']::-webkit-datetime-edit,
+input[type='time']::-webkit-date-and-time-value {
+  color: inherit;
+  -webkit-text-fill-color: currentColor;
+}
+
 @layer utilities {
   .safe-bottom {
     padding-bottom: env(safe-area-inset-bottom);
