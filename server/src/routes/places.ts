@@ -1,9 +1,11 @@
+// 2026-11-28 장소 검색은 하루 한도를 두지 않는다. 월 사용량만 막는다
 // 2026-10-02 Distance Matrix·일괄 상세·사진 조회 라우트 제거, 하루 한도
 // 2026-09-01 Places 라우트 분당 한도 적용 (검색·병원 남용 방지)
 // 2026-08-31 Google Places 검색·이동수단 API
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { rateLimit } from '../middleware/rateLimit.js';
+import { MonthlyQuotaError } from '../services/apiUsage.js';
 import {
   getCityDetails,
   lookupPlacePhone,
@@ -24,7 +26,6 @@ const perDay = (name: string, max: number) => rateLimit(max, DAY_MS, name);
 router.get(
   '/search',
   perMinute('places-search-min', 10),
-  perDay('places-search-day', 30),
   async (req, res) => {
     const query = String(req.query.q ?? '').trim();
     const lat = req.query.lat != null ? Number(req.query.lat) : undefined;
@@ -39,6 +40,10 @@ router.get(
       const results = await searchPlaces(query, lat, lng);
       res.json(results);
     } catch (err) {
+      if (err instanceof MonthlyQuotaError) {
+        res.status(429).json({ message: err.message });
+        return;
+      }
       const message =
         err instanceof Error ? err.message : '장소 검색에 실패했습니다.';
       res.status(502).json({ message });

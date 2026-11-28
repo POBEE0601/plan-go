@@ -684,6 +684,47 @@ export const createTravelPlan = async (
   return plan;
 };
 
+export const updateTravelPlan = async (
+  planId: string,
+  userId: string,
+  input: { title: string; startDate: string; endDate: string },
+): Promise<TravelPlan | null> => {
+  const plan = await requireWritablePlan(planId, userId);
+  if (!plan) return null;
+
+  const title = input.title.trim().slice(0, 80);
+  if (!title) throw new Error('제목을 입력해 주세요.');
+  const dates = [input.startDate, input.endDate];
+  for (const value of dates) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      throw new Error('날짜를 올바르게 입력해 주세요.');
+    }
+    const parsed = new Date(`${value}T00:00:00`);
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+    const d = String(parsed.getDate()).padStart(2, '0');
+    if (Number.isNaN(parsed.getTime()) || `${y}-${m}-${d}` !== value) {
+      throw new Error('날짜를 올바르게 입력해 주세요.');
+    }
+  }
+  if (input.startDate > input.endDate) {
+    throw new Error('종료일은 시작일 이후로 입력해 주세요.');
+  }
+
+  const dayCount = getDayCount(input.startDate, input.endDate);
+  await pool.query(
+    `UPDATE travel_plans
+     SET title = $1, start_date = $2, end_date = $3
+     WHERE id = $4`,
+    [title, input.startDate, input.endDate, planId],
+  );
+  await pool.query(
+    `DELETE FROM day_assignments WHERE plan_id = $1 AND day_index > $2`,
+    [planId, dayCount],
+  );
+  return loadPlan(planId);
+};
+
 export const updatePlanParty = async (
   planId: string,
   userId: string,

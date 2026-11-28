@@ -1,3 +1,4 @@
+// 2026-11-28 지도 검색은 하루 한도 없이 월 사용량만 넘지 않게 막는다
 // 2026-10-06 서버가 Google·Gemini에 실제로 보낸 횟수를 월 단위로 쌓는다
 import { pool } from '../db/pool.js';
 
@@ -124,6 +125,20 @@ const bump = async (periods: string[], kind: ApiKind): Promise<void> => {
      DO UPDATE SET used = api_usage.used + 1`,
     [periods, kind],
   );
+};
+
+export class MonthlyQuotaError extends Error {
+  constructor(label: string) {
+    super(`이번 달 ${label} 횟수를 모두 썼습니다. 다음 달에 다시 시도하세요.`);
+    this.name = 'MonthlyQuotaError';
+  }
+}
+
+export const assertMonthlyQuota = async (kind: ApiKind): Promise<void> => {
+  const item = CATALOG.find((row) => row.kind === kind);
+  if (!item || item.limit == null) return;
+  const used = (await readCounts(seoulPeriod('month'))).get(kind) ?? 0;
+  if (used >= item.limit) throw new MonthlyQuotaError(item.label);
 };
 
 export const recordApiUse = (kind: ApiKind): void => {

@@ -42,6 +42,10 @@ interface TravelStore {
     pregnant: boolean;
   }) => Promise<void>;
   deleteTravelPlan: (id: string) => Promise<void>;
+  updateTravelPlan: (
+    id: string,
+    data: { title: string; startDate: string; endDate: string },
+  ) => Promise<void>;
   leaveTravelPlan: (id: string) => Promise<void>;
   refreshSelectedPlan: () => Promise<void>;
   syncSelectedPlan: () => Promise<void>;
@@ -218,6 +222,29 @@ export const useTravelStore = create<TravelStore>((set, get) => ({
           err instanceof Error
             ? err.message
             : '여행 계획 추가에 실패했습니다.',
+      });
+      throw err;
+    }
+  },
+
+  updateTravelPlan: async (id, data) => {
+    set({ error: null });
+    try {
+      const updated = await travelApi.updatePlan(id, data);
+      set((state) => ({
+        travelPlans: state.travelPlans.map((plan) =>
+          plan.id === id ? updated : plan,
+        ),
+        selectedPlan:
+          state.selectedPlan?.id === id ? updated : state.selectedPlan,
+        error: null,
+      }));
+    } catch (err) {
+      set({
+        error:
+          err instanceof Error
+            ? err.message
+            : '여행 계획을 수정하지 못했습니다.',
       });
       throw err;
     }

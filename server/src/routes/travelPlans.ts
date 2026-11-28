@@ -11,6 +11,7 @@ import {
   createTravelPlan,
   deletePlace,
   deleteTravelPlan,
+  updateTravelPlan,
   getInviteByToken,
   getTravelPlanById,
   getPlanSyncRevision,
@@ -155,6 +156,32 @@ router.post('/', async (req: AuthRequest, res) => {
     { adults, children, infants, pregnant },
   );
   res.status(201).json(plan);
+});
+
+router.patch('/:id', async (req: AuthRequest, res) => {
+  try {
+    const { title, startDate, endDate } = req.body as {
+      title?: string;
+      startDate?: string;
+      endDate?: string;
+    };
+    if (!title?.trim() || !startDate || !endDate) {
+      res.status(400).json({ message: '제목, 시작일, 종료일은 필수입니다.' });
+      return;
+    }
+    const plan = await updateTravelPlan(param(req.params.id), req.userId!, {
+      title,
+      startDate,
+      endDate,
+    });
+    if (!plan) {
+      res.status(403).json({ message: '계획을 수정할 권한이 없습니다.' });
+      return;
+    }
+    res.json(plan);
+  } catch (err) {
+    handleError(res, err);
+  }
 });
 
 router.delete('/:id', async (req: AuthRequest, res) => {

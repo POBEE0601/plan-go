@@ -10,6 +10,7 @@
 // 2026-08-31 여행 계획 생성 시 지역 선택 지원
 // 2026-09-03 일자 목록 중복 제거. 사이드는 계획만
 // 2026-09-04 목록형일 때만 일자 아코디언 복구
+// 2026-11-28 계획 제목과 여행 날짜를 목록에서 수정
 // 2026-09-04 여행 생성 위치를 국가 > 도시로 제한
 import { useEffect, useState } from 'react';
 import {
@@ -21,6 +22,7 @@ import {
   MapPin,
   PanelLeftClose,
   PanelLeftOpen,
+  Pencil,
   Plus,
   Search,
   ShieldAlert,
@@ -57,6 +59,30 @@ const ownsListedPlan = (
   (selectedPlanId === plan.id && myRole === 'owner') ||
   isPlanOwner(plan, userId);
 
+const canEditListedPlan = (
+  plan: TravelPlan,
+  userId: string | undefined,
+  selectedPlanId: string | null,
+  myRole: string | null,
+): boolean => {
+  if (ownsListedPlan(plan, userId, selectedPlanId, myRole)) return true;
+  if (
+    selectedPlanId === plan.id &&
+    (myRole === 'owner' || myRole === 'editor')
+  ) {
+    return true;
+  }
+  if (!userId) return false;
+  return (plan.members ?? []).some(
+    (member) =>
+      member.userId === userId &&
+      member.status === 'accepted' &&
+      (member.role === 'owner' || member.role === 'editor'),
+  );
+};
+
+const ymd = (value: string): string => value.slice(0, 10);
+
 interface SidePanelProps {
   open?: boolean;
   onClose?: () => void;
@@ -78,6 +104,7 @@ export default function SidePanel({
     selectedPlanId,
     selectPlan,
     addTravelPlan,
+    updateTravelPlan,
     deleteTravelPlan,
     leaveTravelPlan,
     myRole,
@@ -110,6 +137,12 @@ export default function SidePanel({
     infants: 0,
     pregnant: false,
   });
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editStart, setEditStart] = useState('');
+  const [editEnd, setEditEnd] = useState('');
+  const [editError, setEditError] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // 지역명 입력 후 짧은 디바운스로 자동 검색
   useEffect(() => {
@@ -183,6 +216,45 @@ export default function SidePanel({
     }
   };
 
+  const openEdit = (e: React.MouseEvent, plan: TravelPlan) => {
+    e.stopPropagation();
+    setShowForm(false);
+    setEditingId(plan.id);
+    setEditTitle(plan.title);
+    setEditStart(ymd(plan.startDate));
+    setEditEnd(ymd(plan.endDate));
+    setEditError('');
+  };
+
+  const saveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingId || !editTitle.trim() || !editStart || !editEnd) return;
+    if (editStart > editEnd) {
+      setEditError('종료일은 시작일 이후여야 합니다.');
+      return;
+    }
+    setSavingEdit(true);
+    setEditError('');
+    try {
+      await updateTravelPlan(editingId, {
+        title: editTitle.trim(),
+        startDate: editStart,
+        endDate: editEnd,
+      });
+      const nextCount = getDayCount(editStart, editEnd);
+      if (selectedPlanId === editingId && activeDay > nextCount) {
+        setActiveDay(nextCount);
+      }
+      setEditingId(null);
+    } catch (err) {
+      setEditError(
+        err instanceof Error ? err.message : '여행 계획을 수정하지 못했습니다.',
+      );
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   const handleRemovePlan = async (
     e: React.MouseEvent,
     plan: TravelPlan,
@@ -252,6 +324,7 @@ export default function SidePanel({
             type="button"
             onClick={() => {
               toggleSidebar();
+              setEditingId(null);
               setShowForm(true);
             }}
             className="mx-auto flex h-9 w-9 items-center justify-center rounded-lg bg-primary-600 text-white hover:bg-primary-700"
@@ -331,7 +404,10 @@ export default function SidePanel({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setShowForm(true)}
+            onClick={() => {
+              setEditingId(null);
+              setShowForm(true);
+            }}
             className="flex min-h-10 items-center gap-1 rounded-lg bg-primary-600 px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-primary-700"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -494,6 +570,12 @@ export default function SidePanel({
         ) : (
           travelPlans.map((plan) => {
             const owner = ownsListedPlan(plan, userId, selectedPlanId, myRole);
+            const canEdit = canEditListedPlan(
+              plan,
+              userId,
+              selectedPlanId,
+              myRole,
+            );
             return (
             <li key={plan.id}>
               <div
@@ -521,7 +603,7 @@ export default function SidePanel({
                   )}
                   <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-400">
                     <Calendar className="h-3 w-3 shrink-0" />
-                    {plan.startDate} ~ {plan.endDate}
+                    {ymd(plan.startDate)} ~ {ymd(plan.endDate)}
                   </p>
                   <p className="mt-0.5 text-xs text-slate-400">
                     장소 {(plan.places ?? []).length}개 · 배정{' '}
@@ -546,6 +628,17 @@ export default function SidePanel({
                     <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-amber-500" />
                   </button>
                 )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={(e) => openEdit(e, plan)}
+                    className="ml-0.5 shrink-0 rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    aria-label={`${plan.title} 수정`}
+                    title="제목·일정 수정"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setEmergencyPlan(plan)}
@@ -565,6 +658,63 @@ export default function SidePanel({
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
+              {editingId === plan.id && (
+                <form
+                  onSubmit={(e) => void saveEdit(e)}
+                  className="mb-2 space-y-2 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2"
+                >
+                  <input
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    maxLength={80}
+                    placeholder="여행 제목"
+                    aria-label="여행 제목"
+                    disabled={savingEdit}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm text-slate-800 outline-none focus:border-primary-400"
+                  />
+                  <TripDateField
+                    value={editStart}
+                    onChange={(next) => {
+                      setEditStart(next);
+                      if (editEnd && next > editEnd) setEditEnd(next);
+                    }}
+                    max={editEnd || undefined}
+                    placeholder="시작일"
+                    disabled={savingEdit}
+                  />
+                  <TripDateField
+                    value={editEnd}
+                    onChange={setEditEnd}
+                    min={editStart || undefined}
+                    placeholder="종료일"
+                    disabled={savingEdit}
+                  />
+                  <p className="text-[11px] leading-snug text-slate-400">
+                    기간을 줄이면 빠진 날짜의 장소 배정은 삭제됩니다.
+                  </p>
+                  {editError && (
+                    <p className="text-xs text-red-500">{editError}</p>
+                  )}
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={savingEdit}
+                      onClick={() => setEditingId(null)}
+                      className="flex-1 rounded-lg border border-slate-200 bg-white py-2 text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-60"
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingEdit || !editTitle.trim() || !editStart || !editEnd}
+                      className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-primary-600 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60"
+                    >
+                      {savingEdit && <Loader2 className="h-4 w-4 animate-spin" />}
+                      저장
+                    </button>
+                  </div>
+                </form>
+              )}
             </li>
             );
           })

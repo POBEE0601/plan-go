@@ -342,6 +342,15 @@ export const travelApi = {
       body: JSON.stringify(data),
     }),
 
+  updatePlan: (
+    id: string,
+    data: { title: string; startDate: string; endDate: string },
+  ) =>
+    request<TravelPlan>(`/travel-plans/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+
   updateParty: (planId: string, data: PlanPartyInput) =>
     request<TravelPlan>(`/travel-plans/${planId}/party`, {
       method: 'PATCH',

@@ -7,7 +7,7 @@ import type {
   PlaceCategory,
   PlaceSearchResult,
 } from '../types/travel.js';
-import { recordApiUse } from './apiUsage.js';
+import { assertMonthlyQuota, recordApiUse } from './apiUsage.js';
 import { DAY_MS, recall, remember } from './mapsCache.js';
 import { cachedPhotoUrls } from './placePhoto.js';
 
@@ -74,6 +74,7 @@ export const searchPlaces = async (
     params.set('radius', '30000');
   }
 
+  await assertMonthlyQuota('places_text');
   const res = await fetch(
     `https://maps.googleapis.com/maps/api/place/textsearch/json?${params}`,
   );
